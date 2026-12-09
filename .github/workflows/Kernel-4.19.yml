@@ -4,27 +4,27 @@ on:
   workflow_dispatch:
     inputs:
       kernel_name:
-        description: 'Nama Kernel (Akhiran / Localversion)'
+        description: "Nama Kernel (Akhiran / Localversion)"
         required: true
-        default: '-〩Beler'
+        default: "-〩Beler"
       kernel_version:
-        description: 'Versi Kernel (kosongkan untuk pakai bawaan source)'
+        description: "Versi Kernel (kosongkan untuk pakai bawaan source)"
         required: false
-        default: ''
+        default: ""
       build_user:
-        description: 'Build User'
+        description: "Build User"
         required: true
-        default: '〩Beler'
+        default: "〩Beler"
       build_host:
-        description: 'Build Host'
+        description: "Build Host"
         required: true
-        default: 'Ubuntu'
+        default: "Ubuntu"
       defconfig:
-        description: 'Target Defconfig'
+        description: "Target Defconfig"
         required: true
-        default: 'beryllium_defconfig'
+        default: "beryllium_defconfig"
       lto_mode:
-        description: 'Mode LTO (none / thin / full)'
+        description: "Mode LTO (none / thin / full)"
         type: choice
         options:
           - none
@@ -32,25 +32,26 @@ on:
           - full
         default: thin
       clean_build:
-        description: 'Clean Build (make mrproper, tetap pakai cache toolchain & ccache)'
+        description: "Clean Build (make mrproper, tetap pakai cache toolchain & ccache)"
         type: boolean
         default: false
       force_redownload:
-        description: 'Download ulang Clang & GCC toolchain (abaikan cache toolchain)'
+        description: "Download ulang Clang & GCC toolchain (abaikan cache toolchain)"
         type: boolean
         default: false
   push:
     branches:
-      - '17.0'
+      - "17.0"
+      - "utama"
 
 env:
   ARCH: arm64
   SUBARCH: arm64
   TZ: Asia/Jakarta
-  KBUILD_BUILD_USER: 〩Beler
-  KBUILD_BUILD_HOST: Ubuntu
-  USE_CCACHE: 1
-  CCACHE_DIR: /tmp/ccache
+  KBUILD_BUILD_USER: "〩Beler"
+  KBUILD_BUILD_HOST: "Ubuntu"
+  USE_CCACHE: "1"
+  CCACHE_DIR: "/tmp/ccache"
 
 jobs:
   build-kernel:
@@ -61,7 +62,6 @@ jobs:
       - name: Checkout Kernel Source
         uses: actions/checkout@v4
         with:
-          ref: '17.0'
           fetch-depth: 1
 
       - name: Checkout AnyKernel3
@@ -116,12 +116,12 @@ jobs:
 
       - name: Configure Kernel Name, Version, LTO & Build Identity
         run: |
-          KERNEL_NAME="${{ github.event.inputs.kernel_name || '-〩Beler' }}"
-          DEFCONFIG="${{ github.event.inputs.defconfig || 'beryllium_defconfig' }}"
-          CUSTOM_VER="${{ github.event.inputs.kernel_version }}"
-          LTO_MODE="${{ github.event.inputs.lto_mode || 'thin' }}"
-          BUILD_USER="${{ github.event.inputs.build_user || env.KBUILD_BUILD_USER }}"
-          BUILD_HOST="${{ github.event.inputs.build_host || env.KBUILD_BUILD_HOST }}"
+          KERNEL_NAME="${{ inputs.kernel_name || '-〩Beler' }}"
+          DEFCONFIG="${{ inputs.defconfig || 'beryllium_defconfig' }}"
+          CUSTOM_VER="${{ inputs.kernel_version }}"
+          LTO_MODE="${{ inputs.lto_mode || 'thin' }}"
+          BUILD_USER="${{ inputs.build_user || env.KBUILD_BUILD_USER }}"
+          BUILD_HOST="${{ inputs.build_host || env.KBUILD_BUILD_HOST }}"
           CFG_FILE="arch/arm64/configs/${DEFCONFIG}"
 
           if [ -n "$CUSTOM_VER" ]; then
@@ -170,22 +170,22 @@ EOF
 
           sed -i "s/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION=\"${KERNEL_NAME}\"/" "$CFG_FILE" || echo "CONFIG_LOCALVERSION=\"${KERNEL_NAME}\"" >> "$CFG_FILE"
 
-          echo "KERNEL_NAME=${KERNEL_NAME}" >> $GITHUB_ENV
-          echo "LTO_MODE=${LTO_MODE}" >> $GITHUB_ENV
-          echo "KBUILD_BUILD_USER=${BUILD_USER}" >> $GITHUB_ENV
-          echo "KBUILD_BUILD_HOST=${BUILD_HOST}" >> $GITHUB_ENV
+          echo "KERNEL_NAME=${KERNEL_NAME}" >> "$GITHUB_ENV"
+          echo "LTO_MODE=${LTO_MODE}" >> "$GITHUB_ENV"
+          echo "KBUILD_BUILD_USER=${BUILD_USER}" >> "$GITHUB_ENV"
+          echo "KBUILD_BUILD_HOST=${BUILD_HOST}" >> "$GITHUB_ENV"
 
       - name: Compile Kernel
         run: |
           export PATH="$PWD/toolchain/clang/bin:$PWD/toolchain/gcc64/bin:$PWD/toolchain/gcc32/bin:$PATH"
-          DEFCONFIG="${{ github.event.inputs.defconfig || 'beryllium_defconfig' }}"
+          DEFCONFIG="${{ inputs.defconfig || 'beryllium_defconfig' }}"
           ccache -M 4G
 
-          if [ "${{ github.event.inputs.clean_build }}" == "true" ]; then
+          if [ "${{ inputs.clean_build }}" == "true" ]; then
             make -j$(nproc --all) O=out ARCH=arm64 mrproper
           fi
 
-          make -j$(nproc --all) O=out ARCH=arm64 $DEFCONFIG
+          make -j$(nproc --all) O=out ARCH=arm64 "$DEFCONFIG"
 
           make -j$(nproc --all) O=out \
             ARCH=arm64 \
@@ -206,9 +206,9 @@ EOF
       - name: Package Flashable Zip (AnyKernel3)
         run: |
           KERNEL_VER=$(make -s -C out kernelversion 2>/dev/null || make -s kernelversion)
-          echo "KERNEL_VER=${KERNEL_VER}" >> $GITHUB_ENV
+          echo "KERNEL_VER=${KERNEL_VER}" >> "$GITHUB_ENV"
           ZIP_NAME="Kernel-4.19-${KERNEL_VER}${KERNEL_NAME}-beryllium-$(date +%Y%m%d-%H%M).zip"
-          echo "ZIP_NAME=${ZIP_NAME}" >> $GITHUB_ENV
+          echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
 
           cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
           if [ -f out/arch/arm64/boot/dtbo.img ]; then
@@ -238,7 +238,6 @@ EOF
           files: ${{ env.ZIP_NAME }}
           body: |
             - **Device**: POCOPHONE F1 (`beryllium`)
-            - **Branch**: `17.0`
             - **Version**: `${{ env.KERNEL_VER }}`
             - **Localversion**: `${{ env.KERNEL_NAME }}`
             - **LTO**: `${{ env.LTO_MODE }}`
