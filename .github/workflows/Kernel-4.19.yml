@@ -81,6 +81,8 @@ jobs:
       - name: Cache Clang & GCC Toolchain
         id: cache-toolchain
         uses: actions/cache@v5
+        env:
+          FORCE_REDOWNLOAD: ${{ inputs.force_redownload }}
         with:
           path: |
             toolchain/clang
@@ -108,20 +110,27 @@ jobs:
           path: |
             ${{ env.CCACHE_DIR }}
             out
-          key: kbuild-out-ccache-17-0-${{ inputs.lto_mode || 'thin' }}-${{ hashFiles('arch/arm64/configs/**') }}-${{ github.sha }}
+          key: kbuild-out-ccache-17-0-${{ inputs.lto_mode }}-${{ hashFiles('arch/arm64/configs/**') }}-${{ github.sha }}
           restore-keys: |
-            kbuild-out-ccache-17-0-${{ inputs.lto_mode || 'thin' }}-${{ hashFiles('arch/arm64/configs/**') }}-
-            kbuild-out-ccache-17-0-${{ inputs.lto_mode || 'thin' }}-
+            kbuild-out-ccache-17-0-${{ inputs.lto_mode }}-${{ hashFiles('arch/arm64/configs/**') }}-
+            kbuild-out-ccache-17-0-${{ inputs.lto_mode }}-
             kbuild-out-ccache-17-0-
 
       - name: Configure Kernel Name, Version, LTO & Build Identity
+        env:
+          IN_KERNEL_NAME: ${{ inputs.kernel_name }}
+          IN_KERNEL_VERSION: ${{ inputs.kernel_version }}
+          IN_BUILD_USER: ${{ inputs.build_user }}
+          IN_BUILD_HOST: ${{ inputs.build_host }}
+          IN_DEFCONFIG: ${{ inputs.defconfig }}
+          IN_LTO_MODE: ${{ inputs.lto_mode }}
         run: |
-          KERNEL_NAME="${{ inputs.kernel_name || '-〩Beler' }}"
-          DEFCONFIG="${{ inputs.defconfig || 'beryllium_defconfig' }}"
-          CUSTOM_VER="${{ inputs.kernel_version }}"
-          LTO_MODE="${{ inputs.lto_mode || 'thin' }}"
-          BUILD_USER="${{ inputs.build_user || env.KBUILD_BUILD_USER }}"
-          BUILD_HOST="${{ inputs.build_host || env.KBUILD_BUILD_HOST }}"
+          KERNEL_NAME="${IN_KERNEL_NAME:-'-〩Beler'}"
+          DEFCONFIG="${IN_DEFCONFIG:-'beryllium_defconfig'}"
+          CUSTOM_VER="${IN_KERNEL_VERSION}"
+          LTO_MODE="${IN_LTO_MODE:-'thin'}"
+          BUILD_USER="${IN_BUILD_USER:-${KBUILD_BUILD_USER}}"
+          BUILD_HOST="${IN_BUILD_HOST:-${KBUILD_BUILD_HOST}}"
           CFG_FILE="arch/arm64/configs/${DEFCONFIG}"
 
           if [ -n "$CUSTOM_VER" ]; then
@@ -171,21 +180,23 @@ EOF
           sed -i "s/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION=\"${KERNEL_NAME}\"/" "$CFG_FILE" || echo "CONFIG_LOCALVERSION=\"${KERNEL_NAME}\"" >> "$CFG_FILE"
 
           echo "KERNEL_NAME=${KERNEL_NAME}" >> "$GITHUB_ENV"
+          echo "DEFCONFIG=${DEFCONFIG}" >> "$GITHUB_ENV"
           echo "LTO_MODE=${LTO_MODE}" >> "$GITHUB_ENV"
           echo "KBUILD_BUILD_USER=${BUILD_USER}" >> "$GITHUB_ENV"
           echo "KBUILD_BUILD_HOST=${BUILD_HOST}" >> "$GITHUB_ENV"
 
       - name: Compile Kernel
+        env:
+          IN_CLEAN_BUILD: ${{ inputs.clean_build }}
         run: |
           export PATH="$PWD/toolchain/clang/bin:$PWD/toolchain/gcc64/bin:$PWD/toolchain/gcc32/bin:$PATH"
-          DEFCONFIG="${{ inputs.defconfig || 'beryllium_defconfig' }}"
           ccache -M 4G
 
-          if [ "${{ inputs.clean_build }}" == "true" ]; then
+          if [ "${IN_CLEAN_BUILD}" == "true" ]; then
             make -j$(nproc --all) O=out ARCH=arm64 mrproper
           fi
 
-          make -j$(nproc --all) O=out ARCH=arm64 "$DEFCONFIG"
+          make -j$(nproc --all) O=out ARCH=arm64 "${DEFCONFIG}"
 
           make -j$(nproc --all) O=out \
             ARCH=arm64 \
