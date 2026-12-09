@@ -66,9 +66,9 @@ on:
       - "utama"
 
 env:
-  ARCH: arm64
-  SUBARCH: arm64
-  TZ: Asia/Jakarta
+  ARCH: "arm64"
+  SUBARCH: "arm64"
+  TZ: "Asia/Jakarta"
   KBUILD_BUILD_USER: "〩Beler"
   KBUILD_BUILD_HOST: "Ubuntu"
   USE_CCACHE: "1"
@@ -117,29 +117,21 @@ jobs:
       - name: Cache Toolchain & GCC
         id: cache-toolchain
         uses: actions/cache@v5
-        env:
-          IN_FORCE_REDL: ${{ inputs.force_redownload }}
         with:
           path: |
             toolchain/clang
             toolchain/gcc64
             toolchain/gcc32
-          key: tc-sdm845-419-${{ hashFiles('kernel_src/Makefile') }}-${{ github.run_id }}-${{ inputs.force_redownload }}
+          key: tc-sdm845-419-${{ hashFiles('kernel_src/Makefile') }}-${{ github.run_number }}-${{ inputs.force_redownload }}
           restore-keys: |
             tc-sdm845-419-
 
       - name: Unduh Toolchain & GCC (Jika Cache Kosong / Dipaksa)
+        if: steps.cache-toolchain.outputs.cache-hit != 'true' || inputs.force_redownload == true
         env:
           IN_TC_URL: ${{ inputs.toolchain_url }}
-          IN_FORCE_REDL: ${{ inputs.force_redownload }}
-          CACHE_HIT: ${{ steps.cache-toolchain.outputs.cache-hit }}
         run: |
           TC_URL="${IN_TC_URL:-https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r530567.tar.gz}"
-          if [ "${CACHE_HIT}" = "true" ] && [ "${IN_FORCE_REDL}" != "true" ] && [ -d "toolchain/clang/bin" ]; then
-            echo "Memakai cache toolchain yang sudah tersedia."
-            exit 0
-          fi
-
           rm -rf toolchain/clang toolchain/gcc64 toolchain/gcc32
           mkdir -p toolchain/clang toolchain/gcc64 toolchain/gcc32
 
@@ -173,9 +165,6 @@ jobs:
 
       - name: Cache ccache & Objek Out
         uses: actions/cache@v5
-        env:
-          IN_LTO_MODE: ${{ inputs.lto_mode }}
-          IN_BRANCH: ${{ inputs.kernel_branch }}
         with:
           path: |
             ${{ env.CCACHE_DIR }}
