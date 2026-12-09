@@ -6,7 +6,7 @@ on:
       kernel_name:
         description: "Nama Kernel (Akhiran / Versi Lokal)"
         required: true
-        default: "-〩Beler"
+        default: "-Beler"
       kernel_version:
         description: "Versi Kernel (kosongkan untuk memakai bawaan sumber)"
         required: false
@@ -34,7 +34,7 @@ on:
       build_user:
         description: "Pengguna Kompilasi"
         required: true
-        default: "〩Beler"
+        default: "Beler"
       build_host:
         description: "Host Kompilasi"
         required: true
@@ -69,7 +69,7 @@ env:
   ARCH: "arm64"
   SUBARCH: "arm64"
   TZ: "Asia/Jakarta"
-  KBUILD_BUILD_USER: "〩Beler"
+  KBUILD_BUILD_USER: "Beler"
   KBUILD_BUILD_HOST: "Ubuntu"
   USE_CCACHE: "1"
   CCACHE_DIR: "/tmp/ccache"
@@ -188,7 +188,7 @@ jobs:
           IN_AK3_BRANCH: ${{ inputs.anykernel_branch }}
         run: |
           cd kernel_src
-          KERNEL_NAME="${IN_KERNEL_NAME:--〩Beler}"
+          KERNEL_NAME="${IN_KERNEL_NAME:--Beler}"
           DEFCONFIG="${IN_DEFCONFIG:-beryllium_defconfig}"
           CUSTOM_VER="${IN_KERNEL_VERSION}"
           LTO_MODE="${IN_LTO_MODE:-thin}"
@@ -313,6 +313,7 @@ EOF
           tag_name: Kernel-4.19-${{ env.KERNEL_VER }}-${{ github.run_number }}
           name: Kernel-4.19 ${{ env.KERNEL_VER}}${{ env.KERNEL_NAME }} (#${{ github.run_number }})
           files: ${{ env.ZIP_NAME }}
-          body: "Perangkat: POCOPHONE F1 (beryllium) | Cabang: ${{ env.KERNEL_BRANCH_USED }} | Versi: ${{ env.KERNEL_VER }}${{ env.KERNEL_NAME }} | LTO: ${{ env.LTO_MODE }} | User@Host: ${{ env.KBUILD_BUILD_USER }}@${{ env.KBUILD_BUILD_HOST }} | Pengembang: Beler"
+          body: >
+            Perangkat: POCOPHONE F1 (beryllium) | Cabang: ${{ env.KERNEL_BRANCH_USED }} | Versi: ${{ env.KERNEL_VER }}${{ env.KERNEL_NAME }} | LTO: ${{ env.LTO_MODE }} | User@Host: ${{ env.KBUILD_BUILD_USER }}@${{ env.KBUILD_BUILD_HOST }} | Pengembang: Beler
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
