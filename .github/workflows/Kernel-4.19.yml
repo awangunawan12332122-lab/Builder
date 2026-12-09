@@ -250,13 +250,11 @@ jobs:
           ccache -M 4G
 
           cd "${ROOT_DIR}/kernel_src"
-          if [ ! -f scripts/min-tool-version.sh ]; then
-            cat << 'EOF' > scripts/min-tool-version.sh
+          cat << 'EOF' > scripts/min-tool-version.sh
 #!/bin/sh
 echo 0 0 0
 EOF
-            chmod +x scripts/min-tool-version.sh
-          fi
+          chmod +x scripts/min-tool-version.sh
 
           if [ "${IN_CLEAN_BUILD}" = "true" ]; then
             make -j$(nproc --all) O=out ARCH=arm64 mrproper
@@ -266,8 +264,8 @@ EOF
             ARCH=arm64 \
             CC="ccache clang" \
             CLANG_TRIPLE=aarch64-linux-gnu- \
-            CROSS_COMPILE=aarch64-linux-android- \
-            CROSS_COMPILE_ARM32=arm-linux-androideabi- \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabihf- \
             AR=llvm-ar \
             NM=llvm-nm \
             OBJCOPY=llvm-objcopy \
@@ -282,8 +280,8 @@ EOF
             KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST}" \
             CC="ccache clang" \
             CLANG_TRIPLE=aarch64-linux-gnu- \
-            CROSS_COMPILE=aarch64-linux-android- \
-            CROSS_COMPILE_ARM32=arm-linux-androideabi- \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabihf- \
             AR=llvm-ar \
             NM=llvm-nm \
             OBJCOPY=llvm-objcopy \
