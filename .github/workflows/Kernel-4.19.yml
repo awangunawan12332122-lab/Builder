@@ -4,23 +4,23 @@ on:
   workflow_dispatch:
     inputs:
       kernel_name:
-        description: "Nama Kernel (Akhiran / Localversion)"
+        description: "Nama Kernel (Akhiran / Versi Lokal)"
         required: true
         default: "-〩Beler"
       kernel_version:
-        description: "Versi Kernel (kosongkan untuk pakai bawaan source)"
+        description: "Versi Kernel (kosongkan untuk memakai bawaan sumber)"
         required: false
         default: ""
       kernel_repo:
-        description: "URL Git Kernel Source"
+        description: "URL Git Sumber Kernel"
         required: true
         default: "https://github.com/awangunawan12332122-lab/android_kernel_xiaomi_sdm845_419.git"
       kernel_branch:
-        description: "Branch / Ref Kernel Source"
+        description: "Cabang / Ref Sumber Kernel"
         required: true
         default: "17.0"
       toolchain_url:
-        description: "URL Clang (.tar.gz / .tar.xz) atau Repo Git Toolchain"
+        description: "URL Clang (.tar.gz / .tar.xz) atau Repositori Git Toolchain"
         required: true
         default: "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r530567.tar.gz"
       anykernel_repo:
@@ -28,15 +28,15 @@ on:
         required: true
         default: "https://github.com/osm0sis/AnyKernel3.git"
       anykernel_branch:
-        description: "Branch / Ref AnyKernel3"
+        description: "Cabang / Ref AnyKernel3"
         required: true
         default: "master"
       build_user:
-        description: "Build User"
+        description: "Pengguna Kompilasi"
         required: true
         default: "〩Beler"
       build_host:
-        description: "Build Host"
+        description: "Host Kompilasi"
         required: true
         default: "Ubuntu"
       defconfig:
@@ -52,11 +52,11 @@ on:
           - full
         default: thin
       clean_build:
-        description: "Clean Build (make mrproper, tetap pakai cache toolchain & ccache)"
+        description: "Kompilasi Bersih (make mrproper, tetap memakai cache toolchain & ccache)"
         type: boolean
         default: false
       force_redownload:
-        description: "Download ulang toolchain (abaikan cache toolchain)"
+        description: "Unduh ulang toolchain (abaikan cache toolchain)"
         type: boolean
         default: false
   push:
@@ -75,12 +75,12 @@ env:
   CCACHE_DIR: "/tmp/ccache"
 
 jobs:
-  build-kernel:
+  kompilasi-kernel:
     name: Kernel-4.19
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Kernel Source
+      - name: Ambil Sumber Kernel
         env:
           IN_KERNEL_REPO: ${{ inputs.kernel_repo }}
           IN_KERNEL_BRANCH: ${{ inputs.kernel_branch }}
@@ -88,14 +88,14 @@ jobs:
           REPO_URL="${IN_KERNEL_REPO:-https://github.com/awangunawan12332122-lab/android_kernel_xiaomi_sdm845_419.git}"
           BRANCH_REF="${IN_KERNEL_BRANCH:-17.0}"
           rm -rf kernel_src
-          if [ -n "${GITHUB_EVENT_INPUTS_KERNEL_REPO}" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             git clone --depth=1 --branch "${BRANCH_REF}" "${REPO_URL}" kernel_src
           else
             git clone --depth=1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" kernel_src
           fi
           echo "KERNEL_BRANCH_USED=${BRANCH_REF}" >> "$GITHUB_ENV"
 
-      - name: Checkout AnyKernel3
+      - name: Ambil AnyKernel3
         env:
           IN_AK3_REPO: ${{ inputs.anykernel_repo }}
           IN_AK3_BRANCH: ${{ inputs.anykernel_branch }}
@@ -106,7 +106,7 @@ jobs:
           git clone --depth=1 --branch "${AK3_REF}" "${AK3_URL}" AnyKernel3
           echo "AK3_USED=${AK3_URL} (${AK3_REF})" >> "$GITHUB_ENV"
 
-      - name: Install Dependencies
+      - name: Pasang Dependensi
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -118,7 +118,6 @@ jobs:
         id: cache-toolchain
         uses: actions/cache@v5
         env:
-          IN_TC_URL: ${{ inputs.toolchain_url }}
           IN_FORCE_REDL: ${{ inputs.force_redownload }}
         with:
           path: |
@@ -129,7 +128,7 @@ jobs:
           restore-keys: |
             tc-sdm845-419-
 
-      - name: Download Toolchain & GCC (If Forced or Cache Miss)
+      - name: Unduh Toolchain & GCC (Jika Cache Kosong / Dipaksa)
         env:
           IN_TC_URL: ${{ inputs.toolchain_url }}
           IN_FORCE_REDL: ${{ inputs.force_redownload }}
@@ -137,7 +136,7 @@ jobs:
         run: |
           TC_URL="${IN_TC_URL:-https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r530567.tar.gz}"
           if [ "${CACHE_HIT}" = "true" ] && [ "${IN_FORCE_REDL}" != "true" ] && [ -d "toolchain/clang/bin" ]; then
-            echo "Menggunakan cache toolchain yang tersedia."
+            echo "Memakai cache toolchain yang sudah tersedia."
             exit 0
           fi
 
@@ -172,7 +171,7 @@ jobs:
           git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9 toolchain/gcc32
           echo "TOOLCHAIN_USED=${TC_URL}" >> "$GITHUB_ENV"
 
-      - name: Cache ccache & Out Objects
+      - name: Cache ccache & Objek Out
         uses: actions/cache@v5
         env:
           IN_LTO_MODE: ${{ inputs.lto_mode }}
@@ -187,7 +186,7 @@ jobs:
             kbuild-cache-${{ inputs.kernel_branch }}-
             kbuild-cache-
 
-      - name: Configure Kernel Name, Version, LTO & Build Identity
+      - name: Atur Nama Kernel, Versi, LTO & Identitas Kompilasi
         env:
           IN_KERNEL_NAME: ${{ inputs.kernel_name }}
           IN_KERNEL_VERSION: ${{ inputs.kernel_version }}
@@ -242,7 +241,7 @@ jobs:
           echo "TOOLCHAIN_USED=${IN_TC_URL}" >> "$GITHUB_ENV"
           echo "AK3_USED=${IN_AK3_REPO} (${IN_AK3_BRANCH})" >> "$GITHUB_ENV"
 
-      - name: Compile Kernel
+      - name: Kompilasi Kernel
         env:
           IN_CLEAN_BUILD: ${{ inputs.clean_build }}
         run: |
@@ -251,11 +250,31 @@ jobs:
           ccache -M 4G
 
           cd "${ROOT_DIR}/kernel_src"
+          if [ ! -f scripts/min-tool-version.sh ]; then
+            cat << 'EOF' > scripts/min-tool-version.sh
+#!/bin/sh
+echo 0 0 0
+EOF
+            chmod +x scripts/min-tool-version.sh
+          fi
+
           if [ "${IN_CLEAN_BUILD}" = "true" ]; then
             make -j$(nproc --all) O=out ARCH=arm64 mrproper
           fi
 
-          make -j$(nproc --all) O=out ARCH=arm64 "${DEFCONFIG}"
+          make -j$(nproc --all) O=out \
+            ARCH=arm64 \
+            CC="ccache clang" \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-android- \
+            CROSS_COMPILE_ARM32=arm-linux-androideabi- \
+            AR=llvm-ar \
+            NM=llvm-nm \
+            OBJCOPY=llvm-objcopy \
+            OBJDUMP=llvm-objdump \
+            STRIP=llvm-strip \
+            LD=ld.lld \
+            "${DEFCONFIG}"
 
           make -j$(nproc --all) O=out \
             ARCH=arm64 \
@@ -273,7 +292,7 @@ jobs:
             LD=ld.lld \
             Image.gz-dtb dtbo.img
 
-      - name: Package Flashable Zip (AnyKernel3)
+      - name: Kemas Zip Flashable (AnyKernel3)
         run: |
           ROOT_DIR="$PWD"
           KERNEL_VER=$(make -s -C "${ROOT_DIR}/kernel_src/out" kernelversion 2>/dev/null || make -s -C "${ROOT_DIR}/kernel_src" kernelversion)
@@ -293,14 +312,14 @@ jobs:
           sed -i 's/is_slot_device=0;/is_slot_device=auto;/g' anykernel.sh
           zip -r9 "${ROOT_DIR}/${ZIP_NAME}" ./*
 
-      - name: Upload Kernel Artifact
+      - name: Unggah Artefak Kernel
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ZIP_NAME }}
           path: ${{ env.ZIP_NAME }}
           retention-days: 7
 
-      - name: Create GitHub Release
+      - name: Buat Rilis GitHub
         if: github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
@@ -308,14 +327,14 @@ jobs:
           name: Kernel-4.19 ${{ env.KERNEL_VER}}${{ env.KERNEL_NAME }} (#${{ github.run_number }})
           files: ${{ env.ZIP_NAME }}
           body: |
-            - **Device**: POCOPHONE F1 (`beryllium`)
-            - **Branch**: `${{ env.KERNEL_BRANCH_USED }}`
-            - **Version**: `${{ env.KERNEL_VER }}`
-            - **Localversion**: `${{ env.KERNEL_NAME }}`
-            - **LTO**: `${{ env.LTO_MODE }}`
+            - **Perangkat**: POCOPHONE F1 (`beryllium`)
+            - **Cabang**: `${{ env.KERNEL_BRANCH_USED }}`
+            - **Versi**: `${{ env.KERNEL_VER }}`
+            - **Versi Lokal**: `${{ env.KERNEL_NAME }}`
+            - **Mode LTO**: `${{ env.LTO_MODE }}`
             - **Toolchain**: `${{ env.TOOLCHAIN_USED }}`
             - **AnyKernel3**: `${{ env.AK3_USED }}`
-            - **User / Host**: `${{ env.KBUILD_BUILD_USER }}@${{ env.KBUILD_BUILD_HOST }}`
-            - **Developer**: `〩Beler`
+            - **Pengguna / Host**: `${{ env.KBUILD_BUILD_USER }}@${{ env.KBUILD_BUILD_HOST }}`
+            - **Pengembang**: `〩Beler`
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
