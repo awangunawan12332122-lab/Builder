@@ -11,6 +11,26 @@ on:
         description: "Versi Kernel (kosongkan untuk pakai bawaan source)"
         required: false
         default: ""
+      kernel_repo:
+        description: "URL Git Kernel Source"
+        required: true
+        default: "https://github.com/awangunawan12332122-lab/android_kernel_xiaomi_sdm845_419.git"
+      kernel_branch:
+        description: "Branch / Ref Kernel Source"
+        required: true
+        default: "17.0"
+      toolchain_url:
+        description: "URL Clang (.tar.gz / .tar.xz) atau Repo Git Toolchain"
+        required: true
+        default: "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r530567.tar.gz"
+      anykernel_repo:
+        description: "URL Git AnyKernel3"
+        required: true
+        default: "https://github.com/osm0sis/AnyKernel3.git"
+      anykernel_branch:
+        description: "Branch / Ref AnyKernel3"
+        required: true
+        default: "master"
       build_user:
         description: "Build User"
         required: true
@@ -36,12 +56,13 @@ on:
         type: boolean
         default: false
       force_redownload:
-        description: "Download ulang Clang & GCC toolchain (abaikan cache toolchain)"
+        description: "Download ulang toolchain (abaikan cache toolchain)"
         type: boolean
         default: false
   push:
     branches:
       - "17.0"
+      - "main"
       - "utama"
 
 env:
@@ -60,15 +81,30 @@ jobs:
 
     steps:
       - name: Checkout Kernel Source
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
+        env:
+          IN_KERNEL_REPO: ${{ inputs.kernel_repo }}
+          IN_KERNEL_BRANCH: ${{ inputs.kernel_branch }}
+        run: |
+          REPO_URL="${IN_KERNEL_REPO:-https://github.com/awangunawan12332122-lab/android_kernel_xiaomi_sdm845_419.git}"
+          BRANCH_REF="${IN_KERNEL_BRANCH:-17.0}"
+          rm -rf kernel_src
+          if [ -n "${GITHUB_EVENT_INPUTS_KERNEL_REPO}" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            git clone --depth=1 --branch "${BRANCH_REF}" "${REPO_URL}" kernel_src
+          else
+            git clone --depth=1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" kernel_src
+          fi
+          echo "KERNEL_BRANCH_USED=${BRANCH_REF}" >> "$GITHUB_ENV"
 
       - name: Checkout AnyKernel3
-        uses: actions/checkout@v4
-        with:
-          repository: osm0sis/AnyKernel3
-          path: AnyKernel3
+        env:
+          IN_AK3_REPO: ${{ inputs.anykernel_repo }}
+          IN_AK3_BRANCH: ${{ inputs.anykernel_branch }}
+        run: |
+          AK3_URL="${IN_AK3_REPO:-https://github.com/osm0sis/AnyKernel3.git}"
+          AK3_REF="${IN_AK3_BRANCH:-master}"
+          rm -rf AnyKernel3
+          git clone --depth=1 --branch "${AK3_REF}" "${AK3_URL}" AnyKernel3
+          echo "AK3_USED=${AK3_URL} (${AK3_REF})" >> "$GITHUB_ENV"
 
       - name: Install Dependencies
         run: |
@@ -76,43 +112,80 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             bc bison build-essential ccache curl flex git \
             libncurses5-dev libssl-dev libxml2-utils lld llvm \
-            python3 tar unzip wget zip zlib1g-dev
+            python3 tar unzip wget xz-utils zip zlib1g-dev
 
-      - name: Cache Clang & GCC Toolchain
+      - name: Cache Toolchain & GCC
         id: cache-toolchain
         uses: actions/cache@v5
+        env:
+          IN_TC_URL: ${{ inputs.toolchain_url }}
+          IN_FORCE_REDL: ${{ inputs.force_redownload }}
         with:
           path: |
             toolchain/clang
             toolchain/gcc64
             toolchain/gcc32
-          key: toolchain-sdm845-419-clang-r530567-gcc49-${{ inputs.force_redownload && github.run_id || 'v1' }}
+          key: tc-sdm845-419-${{ hashFiles('kernel_src/Makefile') }}-${{ github.run_id }}-${{ inputs.force_redownload }}
           restore-keys: |
-            toolchain-sdm845-419-clang-r530567-gcc49-
+            tc-sdm845-419-
 
-      - name: Download Clang & GCC Toolchain (If Cache Miss)
-        if: steps.cache-toolchain.outputs.cache-hit != 'true'
+      - name: Download Toolchain & GCC (If Forced or Cache Miss)
+        env:
+          IN_TC_URL: ${{ inputs.toolchain_url }}
+          IN_FORCE_REDL: ${{ inputs.force_redownload }}
+          CACHE_HIT: ${{ steps.cache-toolchain.outputs.cache-hit }}
         run: |
+          TC_URL="${IN_TC_URL:-https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r530567.tar.gz}"
+          if [ "${CACHE_HIT}" = "true" ] && [ "${IN_FORCE_REDL}" != "true" ] && [ -d "toolchain/clang/bin" ]; then
+            echo "Menggunakan cache toolchain yang tersedia."
+            exit 0
+          fi
+
           rm -rf toolchain/clang toolchain/gcc64 toolchain/gcc32
           mkdir -p toolchain/clang toolchain/gcc64 toolchain/gcc32
-          wget -q https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r530567.tar.gz -O clang.tar.gz
-          tar -xzf clang.tar.gz -C toolchain/clang
-          rm -f clang.tar.gz
+
+          case "${TC_URL}" in
+            *.tar.xz)
+              wget -q "${TC_URL}" -O clang.tar.xz
+              tar -xJf clang.tar.xz -C toolchain/clang
+              rm -f clang.tar.xz
+              ;;
+            *.tar.gz|*.tgz)
+              wget -q "${TC_URL}" -O clang.tar.gz
+              tar -xzf clang.tar.gz -C toolchain/clang
+              rm -f clang.tar.gz
+              ;;
+            *)
+              git clone --depth=1 "${TC_URL}" toolchain/clang
+              ;;
+          esac
+
+          if [ ! -d "toolchain/clang/bin" ]; then
+            CLANG_BIN_DIR=$(find toolchain/clang -maxdepth 3 -type d -name "bin" | head -n 1)
+            if [ -n "${CLANG_BIN_DIR}" ]; then
+              CLANG_ROOT=$(dirname "${CLANG_BIN_DIR}")
+              mv "${CLANG_ROOT}"/* toolchain/clang/ 2>/dev/null || true
+            fi
+          fi
 
           git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 toolchain/gcc64
           git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9 toolchain/gcc32
+          echo "TOOLCHAIN_USED=${TC_URL}" >> "$GITHUB_ENV"
 
       - name: Cache ccache & Out Objects
         uses: actions/cache@v5
+        env:
+          IN_LTO_MODE: ${{ inputs.lto_mode }}
+          IN_BRANCH: ${{ inputs.kernel_branch }}
         with:
           path: |
             ${{ env.CCACHE_DIR }}
-            out
-          key: kbuild-out-ccache-17-0-${{ inputs.lto_mode }}-${{ hashFiles('arch/arm64/configs/**') }}-${{ github.sha }}
+            kernel_src/out
+          key: kbuild-cache-${{ inputs.kernel_branch }}-${{ inputs.lto_mode }}-${{ github.sha }}
           restore-keys: |
-            kbuild-out-ccache-17-0-${{ inputs.lto_mode }}-${{ hashFiles('arch/arm64/configs/**') }}-
-            kbuild-out-ccache-17-0-${{ inputs.lto_mode }}-
-            kbuild-out-ccache-17-0-
+            kbuild-cache-${{ inputs.kernel_branch }}-${{ inputs.lto_mode }}-
+            kbuild-cache-${{ inputs.kernel_branch }}-
+            kbuild-cache-
 
       - name: Configure Kernel Name, Version, LTO & Build Identity
         env:
@@ -122,55 +195,63 @@ jobs:
           IN_BUILD_HOST: ${{ inputs.build_host }}
           IN_DEFCONFIG: ${{ inputs.defconfig }}
           IN_LTO_MODE: ${{ inputs.lto_mode }}
+          IN_TC_URL: ${{ inputs.toolchain_url }}
+          IN_AK3_REPO: ${{ inputs.anykernel_repo }}
+          IN_AK3_BRANCH: ${{ inputs.anykernel_branch }}
         run: |
-          KERNEL_NAME="${IN_KERNEL_NAME:-'-〩Beler'}"
-          DEFCONFIG="${IN_DEFCONFIG:-'beryllium_defconfig'}"
+          cd kernel_src
+          KERNEL_NAME="${IN_KERNEL_NAME:--〩Beler}"
+          DEFCONFIG="${IN_DEFCONFIG:-beryllium_defconfig}"
           CUSTOM_VER="${IN_KERNEL_VERSION}"
-          LTO_MODE="${IN_LTO_MODE:-'thin'}"
+          LTO_MODE="${IN_LTO_MODE:-thin}"
           BUILD_USER="${IN_BUILD_USER:-${KBUILD_BUILD_USER}}"
           BUILD_HOST="${IN_BUILD_HOST:-${KBUILD_BUILD_HOST}}"
           CFG_FILE="arch/arm64/configs/${DEFCONFIG}"
 
-          if [ -n "$CUSTOM_VER" ]; then
-            VERSION_PART=$(echo "$CUSTOM_VER" | cut -d. -f1)
-            PATCHLEVEL_PART=$(echo "$CUSTOM_VER" | cut -d. -f2)
-            SUBLEVEL_PART=$(echo "$CUSTOM_VER" | cut -d. -f3)
-            EXTRAVERSION_PART=$(echo "$CUSTOM_VER" | sed -n 's/^[0-9]\+\.[0-9]\+\.[0-9]\+//p')
+          if [ -n "${CUSTOM_VER}" ]; then
+            VERSION_PART=$(echo "${CUSTOM_VER}" | cut -d. -f1)
+            PATCHLEVEL_PART=$(echo "${CUSTOM_VER}" | cut -d. -f2)
+            SUBLEVEL_PART=$(echo "${CUSTOM_VER}" | cut -d. -f3)
+            EXTRAVERSION_PART=$(echo "${CUSTOM_VER}" | sed -n 's/^[0-9]\+\.[0-9]\+\.[0-9]\+//p')
 
-            [ -n "$VERSION_PART" ] && sed -i "s/^VERSION =.*/VERSION = ${VERSION_PART}/" Makefile
-            [ -n "$PATCHLEVEL_PART" ] && sed -i "s/^PATCHLEVEL =.*/PATCHLEVEL = ${PATCHLEVEL_PART}/" Makefile
-            if [ -n "$SUBLEVEL_PART" ]; then
+            [ -n "${VERSION_PART}" ] && sed -i "s/^VERSION =.*/VERSION = ${VERSION_PART}/" Makefile
+            [ -n "${PATCHLEVEL_PART}" ] && sed -i "s/^PATCHLEVEL =.*/PATCHLEVEL = ${PATCHLEVEL_PART}/" Makefile
+            if [ -n "${SUBLEVEL_PART}" ]; then
               sed -i "s/^SUBLEVEL =.*/SUBLEVEL = ${SUBLEVEL_PART}/" Makefile
             fi
             sed -i "s/^EXTRAVERSION =.*/EXTRAVERSION = ${EXTRAVERSION_PART}/" Makefile
           fi
 
-          sed -i '/^CONFIG_LTO=/d;/^CONFIG_LTO_NONE=/d;/^CONFIG_LTO_CLANG=/d;/^CONFIG_LTO_CLANG_THIN=/d;/^CONFIG_LTO_CLANG_FULL=/d;/^CONFIG_THINLTO=/d' "$CFG_FILE"
+          sed -i '/^CONFIG_LTO=/d;/^CONFIG_LTO_NONE=/d;/^CONFIG_LTO_CLANG=/d;/^CONFIG_LTO_CLANG_THIN=/d;/^CONFIG_LTO_CLANG_FULL=/d;/^CONFIG_THINLTO=/d' "${CFG_FILE}"
 
-          if [ "$LTO_MODE" = "thin" ]; then
-            printf '%s\n' "CONFIG_LTO=y" "CONFIG_LTO_CLANG=y" "CONFIG_LTO_CLANG_THIN=y" "CONFIG_THINLTO=y" >> "$CFG_FILE"
-          elif [ "$LTO_MODE" = "full" ]; then
-            printf '%s\n' "CONFIG_LTO=y" "CONFIG_LTO_CLANG=y" "CONFIG_LTO_CLANG_FULL=y" "CONFIG_THINLTO=n" >> "$CFG_FILE"
+          if [ "${LTO_MODE}" = "thin" ]; then
+            printf '%s\n' "CONFIG_LTO=y" "CONFIG_LTO_CLANG=y" "CONFIG_LTO_CLANG_THIN=y" "CONFIG_THINLTO=y" >> "${CFG_FILE}"
+          elif [ "${LTO_MODE}" = "full" ]; then
+            printf '%s\n' "CONFIG_LTO=y" "CONFIG_LTO_CLANG=y" "CONFIG_LTO_CLANG_FULL=y" "CONFIG_THINLTO=n" >> "${CFG_FILE}"
           else
-            printf '%s\n' "CONFIG_LTO=n" "CONFIG_LTO_CLANG=n" "CONFIG_LTO_CLANG_THIN=n" "CONFIG_LTO_CLANG_FULL=n" "CONFIG_THINLTO=n" >> "$CFG_FILE"
+            printf '%s\n' "CONFIG_LTO=n" "CONFIG_LTO_CLANG=n" "CONFIG_LTO_CLANG_THIN=n" "CONFIG_LTO_CLANG_FULL=n" "CONFIG_THINLTO=n" >> "${CFG_FILE}"
           fi
 
-          sed -i "s/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION=\"${KERNEL_NAME}\"/" "$CFG_FILE" || echo "CONFIG_LOCALVERSION=\"${KERNEL_NAME}\"" >> "$CFG_FILE"
+          sed -i "s/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION=\"${KERNEL_NAME}\"/" "${CFG_FILE}" || echo "CONFIG_LOCALVERSION=\"${KERNEL_NAME}\"" >> "${CFG_FILE}"
 
           echo "KERNEL_NAME=${KERNEL_NAME}" >> "$GITHUB_ENV"
           echo "DEFCONFIG=${DEFCONFIG}" >> "$GITHUB_ENV"
           echo "LTO_MODE=${LTO_MODE}" >> "$GITHUB_ENV"
           echo "KBUILD_BUILD_USER=${BUILD_USER}" >> "$GITHUB_ENV"
           echo "KBUILD_BUILD_HOST=${BUILD_HOST}" >> "$GITHUB_ENV"
+          echo "TOOLCHAIN_USED=${IN_TC_URL}" >> "$GITHUB_ENV"
+          echo "AK3_USED=${IN_AK3_REPO} (${IN_AK3_BRANCH})" >> "$GITHUB_ENV"
 
       - name: Compile Kernel
         env:
           IN_CLEAN_BUILD: ${{ inputs.clean_build }}
         run: |
-          export PATH="$PWD/toolchain/clang/bin:$PWD/toolchain/gcc64/bin:$PWD/toolchain/gcc32/bin:$PATH"
+          ROOT_DIR="$PWD"
+          export PATH="${ROOT_DIR}/toolchain/clang/bin:${ROOT_DIR}/toolchain/gcc64/bin:${ROOT_DIR}/toolchain/gcc32/bin:$PATH"
           ccache -M 4G
 
-          if [ "${IN_CLEAN_BUILD}" == "true" ]; then
+          cd "${ROOT_DIR}/kernel_src"
+          if [ "${IN_CLEAN_BUILD}" = "true" ]; then
             make -j$(nproc --all) O=out ARCH=arm64 mrproper
           fi
 
@@ -194,22 +275,23 @@ jobs:
 
       - name: Package Flashable Zip (AnyKernel3)
         run: |
-          KERNEL_VER=$(make -s -C out kernelversion 2>/dev/null || make -s kernelversion)
+          ROOT_DIR="$PWD"
+          KERNEL_VER=$(make -s -C "${ROOT_DIR}/kernel_src/out" kernelversion 2>/dev/null || make -s -C "${ROOT_DIR}/kernel_src" kernelversion)
           echo "KERNEL_VER=${KERNEL_VER}" >> "$GITHUB_ENV"
           ZIP_NAME="Kernel-4.19-${KERNEL_VER}${KERNEL_NAME}-beryllium-$(date +%Y%m%d-%H%M).zip"
           echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
 
-          cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
-          if [ -f out/arch/arm64/boot/dtbo.img ]; then
-            cp out/arch/arm64/boot/dtbo.img AnyKernel3/
+          cp "${ROOT_DIR}/kernel_src/out/arch/arm64/boot/Image.gz-dtb" "${ROOT_DIR}/AnyKernel3/"
+          if [ -f "${ROOT_DIR}/kernel_src/out/arch/arm64/boot/dtbo.img" ]; then
+            cp "${ROOT_DIR}/kernel_src/out/arch/arm64/boot/dtbo.img" "${ROOT_DIR}/AnyKernel3/"
           fi
 
-          cd AnyKernel3
+          cd "${ROOT_DIR}/AnyKernel3"
           rm -rf .git README.md
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel.sh
           sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' anykernel.sh
           sed -i 's/is_slot_device=0;/is_slot_device=auto;/g' anykernel.sh
-          zip -r9 "../${ZIP_NAME}" ./*
+          zip -r9 "${ROOT_DIR}/${ZIP_NAME}" ./*
 
       - name: Upload Kernel Artifact
         uses: actions/upload-artifact@v4
@@ -227,9 +309,12 @@ jobs:
           files: ${{ env.ZIP_NAME }}
           body: |
             - **Device**: POCOPHONE F1 (`beryllium`)
+            - **Branch**: `${{ env.KERNEL_BRANCH_USED }}`
             - **Version**: `${{ env.KERNEL_VER }}`
             - **Localversion**: `${{ env.KERNEL_NAME }}`
             - **LTO**: `${{ env.LTO_MODE }}`
+            - **Toolchain**: `${{ env.TOOLCHAIN_USED }}`
+            - **AnyKernel3**: `${{ env.AK3_USED }}`
             - **User / Host**: `${{ env.KBUILD_BUILD_USER }}@${{ env.KBUILD_BUILD_HOST }}`
             - **Developer**: `〩Beler`
         env:
