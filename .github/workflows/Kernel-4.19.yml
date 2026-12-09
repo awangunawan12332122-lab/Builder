@@ -313,15 +313,6 @@ EOF
           tag_name: Kernel-4.19-${{ env.KERNEL_VER }}-${{ github.run_number }}
           name: Kernel-4.19 ${{ env.KERNEL_VER}}${{ env.KERNEL_NAME }} (#${{ github.run_number }})
           files: ${{ env.ZIP_NAME }}
-          body: |
-            - **Perangkat**: POCOPHONE F1 (`beryllium`)
-            - **Cabang**: `${{ env.KERNEL_BRANCH_USED }}`
-            - **Versi**: `${{ env.KERNEL_VER }}`
-            - **Versi Lokal**: `${{ env.KERNEL_NAME }}`
-            - **Mode LTO**: `${{ env.LTO_MODE }}`
-            - **Toolchain**: `${{ env.TOOLCHAIN_USED }}`
-            - **AnyKernel3**: `${{ env.AK3_USED }}`
-            - **Pengguna / Host**: `${{ env.KBUILD_BUILD_USER }}@${{ env.KBUILD_BUILD_HOST }}`
-            - **Pengembang**: `〩Beler`
+          body: "Perangkat: POCOPHONE F1 (beryllium) | Cabang: ${{ env.KERNEL_BRANCH_USED }} | Versi: ${{ env.KERNEL_VER }}${{ env.KERNEL_NAME }} | LTO: ${{ env.LTO_MODE }} | User@Host: ${{ env.KBUILD_BUILD_USER }}@${{ env.KBUILD_BUILD_HOST }} | Pengembang: Beler"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
