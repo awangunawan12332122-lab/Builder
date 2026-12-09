@@ -81,8 +81,6 @@ jobs:
       - name: Cache Clang & GCC Toolchain
         id: cache-toolchain
         uses: actions/cache@v5
-        env:
-          FORCE_REDOWNLOAD: ${{ inputs.force_redownload }}
         with:
           path: |
             toolchain/clang
@@ -149,33 +147,13 @@ jobs:
 
           sed -i '/^CONFIG_LTO=/d;/^CONFIG_LTO_NONE=/d;/^CONFIG_LTO_CLANG=/d;/^CONFIG_LTO_CLANG_THIN=/d;/^CONFIG_LTO_CLANG_FULL=/d;/^CONFIG_THINLTO=/d' "$CFG_FILE"
 
-          case "$LTO_MODE" in
-            thin)
-              cat << 'EOF' >> "$CFG_FILE"
-CONFIG_LTO=y
-CONFIG_LTO_CLANG=y
-CONFIG_LTO_CLANG_THIN=y
-CONFIG_THINLTO=y
-EOF
-              ;;
-            full)
-              cat << 'EOF' >> "$CFG_FILE"
-CONFIG_LTO=y
-CONFIG_LTO_CLANG=y
-CONFIG_LTO_CLANG_FULL=y
-CONFIG_THINLTO=n
-EOF
-              ;;
-            none|*)
-              cat << 'EOF' >> "$CFG_FILE"
-CONFIG_LTO=n
-CONFIG_LTO_CLANG=n
-CONFIG_LTO_CLANG_THIN=n
-CONFIG_LTO_CLANG_FULL=n
-CONFIG_THINLTO=n
-EOF
-              ;;
-          esac
+          if [ "$LTO_MODE" = "thin" ]; then
+            printf '%s\n' "CONFIG_LTO=y" "CONFIG_LTO_CLANG=y" "CONFIG_LTO_CLANG_THIN=y" "CONFIG_THINLTO=y" >> "$CFG_FILE"
+          elif [ "$LTO_MODE" = "full" ]; then
+            printf '%s\n' "CONFIG_LTO=y" "CONFIG_LTO_CLANG=y" "CONFIG_LTO_CLANG_FULL=y" "CONFIG_THINLTO=n" >> "$CFG_FILE"
+          else
+            printf '%s\n' "CONFIG_LTO=n" "CONFIG_LTO_CLANG=n" "CONFIG_LTO_CLANG_THIN=n" "CONFIG_LTO_CLANG_FULL=n" "CONFIG_THINLTO=n" >> "$CFG_FILE"
+          fi
 
           sed -i "s/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION=\"${KERNEL_NAME}\"/" "$CFG_FILE" || echo "CONFIG_LOCALVERSION=\"${KERNEL_NAME}\"" >> "$CFG_FILE"
 
